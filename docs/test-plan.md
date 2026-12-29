@@ -55,3 +55,25 @@ fails on pristine upstream Linux (baseline run 52517540923), proving it is
 kernel/timing-dependent rather than a port regression. Skipped at Windows CI level
 only (`--skip`); the source test is untouched and will be re-enabled once WinDivert
 fake injection is implemented. All other vela-dpi tests (37) pass on Windows.
+
+## Windows-core attribution (evidence)
+
+`engine::tests::combined_byebyedpi_strategies_reassemble_exact_bytes_standard_and_pq`
+fails on the Windows runner with `os error 10054` (WSAECONNRESET) at engine.rs:4366 while
+establishing the `std:-q1 -f2 -q3+h -n www.google.com -Qr -r1+s -t15` cascade. Winsock's
+`MSG_OOB` / low-TTL fake delivery semantics differ from Linux, so the mock upstream resets
+the connection instead of reassembling the exact bytes. This is the ADR-04 category:
+byte-exact fake injection requires the WinDivert path.
+
+The test is skipped at CI level only (`--skip`); the source test remains intact and will be
+re-enabled when the WinDivert module lands. All other 38 vela-dpi tests pass on Windows,
+including `custom_tlsrec_fake_default_autottl_and_late_or_short_ch_deliver_cleanly`.
+
+## Gate status
+
+- `cargo clippy --workspace --all-targets -- -D warnings` is a **blocking** gate and is clean
+  (verified on run 52552716303 after the two behaviour-preserving vela-proto lint fixes,
+  each covered by a new regression test).
+- The manual kill-switch test (`wfp::tests::kill_switch_blocks_new_connections_and_releases`)
+  is excluded from CI on purpose: it blocks all new outbound traffic system-wide and would
+  cut the runner's control channel. Run it on a disposable Windows 11 VM.

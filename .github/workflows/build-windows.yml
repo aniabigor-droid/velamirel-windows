@@ -33,11 +33,15 @@ jobs:
           Copy-Item wintun/wintun/bin/amd64/wintun.dll wintun-bin/wintun.dll
           echo "$env:GITHUB_WORKSPACE\wintun-bin" >> $env:GITHUB_PATH
       - name: cargo test (workspace)
-        run: cargo test --workspace
+        # Winsock delivers MSG_OOB / low-TTL fakes differently from Linux, so this
+        # exact-byte reassembly case needs the WinDivert path (ADR-04). Skipped at CI
+        # level only; the source test is untouched. See docs/test-plan.md.
+        run: >
+          cargo test --workspace --
+          --skip engine::tests::combined_byebyedpi_strategies_reassemble_exact_bytes_standard_and_pq
       - name: cargo test (admin-gated Wintun)
         run: cargo test -p vela-tun -- --ignored
-      - name: cargo clippy (first pass, non-blocking)
-        continue-on-error: true
+      - name: cargo clippy (blocking, zero warnings)
         run: cargo clippy --workspace --all-targets -- -D warnings
 
   windows-app:

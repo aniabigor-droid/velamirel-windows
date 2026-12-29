@@ -204,12 +204,47 @@ mod tests {
         !(sum as u16)
     }
 
+    /// RAII guard: the default Public firewall profile blocks inbound ICMPv4
+    /// echo, so the kernel would never answer our injected request. Allow echo
+    /// for the test duration only; the rule is removed on Drop (even on panic).
+    struct IcmpFirewallRule;
+    impl IcmpFirewallRule {
+        const NAME: &'static str = "VelaMirelTest-ICMPv4-Echo";
+        fn add() -> io::Result<Self> {
+            let out = std::process::Command::new("netsh")
+                .args([
+                    "advfirewall", "firewall", "add", "rule",
+                    &format!("name={}", Self::NAME),
+                    "dir=in", "action=allow", "protocol=icmpv4:8,any", "profile=any",
+                ])
+                .output()?;
+            if !out.status.success() {
+                return Err(io::Error::other(format!(
+                    "firewall rule add: {}",
+                    String::from_utf8_lossy(&out.stderr)
+                )));
+            }
+            Ok(Self)
+        }
+    }
+    impl Drop for IcmpFirewallRule {
+        fn drop(&mut self) {
+            let _ = std::process::Command::new("netsh")
+                .args([
+                    "advfirewall", "firewall", "delete", "rule",
+                    &format!("name={}", Self::NAME),
+                ])
+                .output();
+        }
+    }
+
     /// Requires elevation + wintun.dll on PATH (CI provides both).
     /// Real round-trip: ICMP echo request from a synthetic host 192.0.2.2 to the
     /// adapter address 192.0.2.1; the kernel reply must come back through recv.
     #[test]
     #[ignore = "requires admin + wintun.dll"]
     fn wintun_ping_roundtrip_and_drop() {
+        let _fw = IcmpFirewallRule::add().expect("firewall rule (admin?)");
         let tun = WintunTun::create("VelaMirelTest").expect("adapter create (admin?)");
         assert_ne!(tun.luid, 0);
 
@@ -232,13 +267,25 @@ mod tests {
         ip[10..12].copy_from_slice(&hc.to_be_bytes());
         ip.extend_from_slice(&icmp);
 
-        tun.send(&ip).expect("send echo request");
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        // Re-send periodically: right after netsh the address may still be
+        // tentative (DAD) and the first request can be dropped by the stack.
+        let deadline = std::time::Instant::now() + Duration::from_secs(15);
+        let mut next_send = std::time::Instant::now();
         let mut got_reply = false;
         while std::time::Instant::now() < deadline {
-            if let Ok(Some(pkt)) = tun.recv_timeout(Duration::from_millis(200)) {
-                if pkt.len() >= 28 && pkt[0] >> 4 == 4 && pkt[9] == 1 && pkt[20] == 0 {
-                    got_reply = true; // ICMP echo reply
+            if std::time::Instant::now() >= next_send {
+                tun.send(&ip).expect("send echo request");
+                next_send = std::time::Instant::now() + Duration::from_millis(500);
+            }
+            if let Ok(Some(pkt)) = tun.recv_timeout(Duration::from_millis(100)) {
+                if pkt.len() >= 28
+                    && pkt[0] >> 4 == 4
+                    && pkt[9] == 1
+                    && pkt[20] == 0
+                    && pkt[12..16] == [192, 0, 2, 1]
+                    && pkt[24..26] == [0x12, 0x34]
+                {
+                    got_reply = true; // ICMP echo reply from our adapter, matching id
                     break;
                 }
             }

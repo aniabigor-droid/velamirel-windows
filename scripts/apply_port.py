@@ -275,7 +275,7 @@ mod windows_protect {
     };
     const IP_UNICAST_IF: i32 = 31;
     unsafe fn opt(sock: usize, level: i32, name: i32, val: i32) -> bool {
-        setsockopt(sock, level, name, (&val as *const i32).cast(), 4) == 0
+        unsafe { setsockopt(sock, level, name, (&val as *const i32).cast(), 4) == 0 }
     }
     pub fn protect_socket(sock: usize) -> bool {
         unsafe {

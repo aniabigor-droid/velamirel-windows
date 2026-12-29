@@ -11,7 +11,6 @@ use std::io;
 use std::sync::OnceLock;
 
 use parking_lot::Mutex;
-use tokio::io::AsyncWriteExt;
 use tokio::net::TcpStream;
 use windows_sys::core::GUID;
 use windows_sys::Win32::Foundation::HANDLE;
@@ -85,7 +84,7 @@ pub fn physical_uplink_index(v6: bool) -> Option<u32> {
             ];
             std::ptr::copy_nonoverlapping(
                 bytes.as_ptr(),
-                (&mut a.sin6_addr as *mut _ as *mut u8),
+                &mut a.sin6_addr as *mut _ as *mut u8,
                 16,
             );
             if GetBestInterfaceEx((&a as *const SOCKADDR_IN6).cast::<SOCKADDR>(), &mut best) == 0 {
@@ -200,14 +199,14 @@ pub fn wfp_release_port_permit(port: u16) {
 }
 
 unsafe fn setsockopt_i32(sock: usize, level: i32, opt: i32, val: i32) -> bool {
-    setsockopt(sock, level, opt, (&val as *const i32).cast(), 4) == 0
+    unsafe { setsockopt(sock, level, opt, (&val as *const i32).cast(), 4) == 0 }
 }
 
 unsafe fn sa_v4(sa: &SOCKADDR_STORAGE) -> &SOCKADDR_IN {
-    &*(sa as *const SOCKADDR_STORAGE as *const SOCKADDR_IN)
+    unsafe { &*(sa as *const SOCKADDR_STORAGE as *const SOCKADDR_IN) }
 }
 unsafe fn sa_v6(sa: &SOCKADDR_STORAGE) -> &SOCKADDR_IN6 {
-    &*(sa as *const SOCKADDR_STORAGE as *const SOCKADDR_IN6)
+    unsafe { &*(sa as *const SOCKADDR_STORAGE as *const SOCKADDR_IN6) }
 }
 
 /// Full Windows analogue of `VpnService.protect` + `Network.bindSocket`.

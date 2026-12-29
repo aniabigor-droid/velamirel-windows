@@ -46,7 +46,7 @@ fn out_json(s: String) -> *mut c_char {
         .unwrap_or(std::ptr::null_mut())
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn vela_init() -> i32 {
     catch_unwind(|| {
         vela_dpi::set_socket_protector(Some(win_protect));
@@ -61,7 +61,7 @@ pub extern "C" fn vela_init() -> i32 {
 /// mode: "dpi" | "hybrid" | "warp_awg" | "warp_masque".
 /// 0 = OK; -1 engine error; -2 bad mode/panic; -3 already running;
 /// -4 elevation required (Wintun); -5 MASQUE crate pending (explicit, documented).
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn vela_start_mode(mode: *const c_char) -> i32 {
     catch_unwind(AssertUnwindSafe(|| {
         let mode = cstr(mode);
@@ -106,7 +106,7 @@ pub unsafe extern "C" fn vela_start_mode(mode: *const c_char) -> i32 {
     .unwrap_or(-2)
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn vela_stop() -> i32 {
     catch_unwind(|| {
         if let Some(ctrl) = super::DPI_CONTROLLER.get() {
@@ -121,7 +121,7 @@ pub extern "C" fn vela_stop() -> i32 {
     .unwrap_or(-2)
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn vela_get_status() -> *mut c_char {
     catch_unwind(|| {
         let st = STATE.lock().unwrap();
@@ -139,14 +139,14 @@ pub extern "C" fn vela_get_status() -> *mut c_char {
     .unwrap_or(std::ptr::null_mut())
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn vela_free_string(s: *mut c_char) {
     if !s.is_null() {
         drop(unsafe { CString::from_raw(s) });
     }
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn vela_test_network() -> i32 {
     catch_unwind(|| {
         use std::net::{SocketAddr, TcpStream};
@@ -237,7 +237,7 @@ fn awg_conf_to_json(text: &str) -> Result<String, String> {
 }
 
 /// kind: "awg" | "masque". 0 = OK; -1 IO error; -2 validation error; -5 MASQUE pending.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn vela_import_conf(path: *const c_char, kind: *const c_char) -> i32 {
     catch_unwind(AssertUnwindSafe(|| {
         let text = match std::fs::read_to_string(cstr(path)) {
@@ -262,7 +262,7 @@ pub unsafe extern "C" fn vela_import_conf(path: *const c_char, kind: *const c_ch
     .unwrap_or(-2)
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn vela_set_dns_mode(mode: *const c_char) -> i32 {
     catch_unwind(AssertUnwindSafe(|| {
         let mut cfg = vela_tun::TunRouterConfig::default();
@@ -273,7 +273,7 @@ pub unsafe extern "C" fn vela_set_dns_mode(mode: *const c_char) -> i32 {
     .unwrap_or(-2)
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn vela_get_logs() -> *mut c_char {
     catch_unwind(|| {
         let q = LOG_RING.lock().unwrap();

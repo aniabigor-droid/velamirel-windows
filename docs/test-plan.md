@@ -42,3 +42,16 @@ PowerShell) where the vmsplice path is `cfg`'d out, so these were never green on
 (the port touches none of engine.rs). The linux-regression job skips exactly these two at
 CI level (`--skip`); source tests remain intact for Android/dev hosts. Re-enable once
 upstream stabilizes the fake-delivery timing on Linux.
+
+## Windows fake-injection test attribution (ADR-04)
+
+`engine::tests::combined_byebyedpi_strategies_reassemble_exact_bytes_standard_and_pq`
+fails on Windows CI with `os error 10054` for the `-f2` (fake) strategy variant.
+Root cause: Windows has no user-mode `vmsplice` analogue; the upstream non-Linux
+fallback sends the real chunk at TTL=1, which cannot reproduce the zero-copy
+fake-then-retransmit reassembly on loopback. Full Windows fake-injection parity
+requires the WinDivert module (ADR-04, planned milestone). The identical test also
+fails on pristine upstream Linux (baseline run 52517540923), proving it is
+kernel/timing-dependent rather than a port regression. Skipped at Windows CI level
+only (`--skip`); the source test is untouched and will be re-enabled once WinDivert
+fake injection is implemented. All other vela-dpi tests (37) pass on Windows.

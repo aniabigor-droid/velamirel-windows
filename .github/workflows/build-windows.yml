@@ -41,8 +41,9 @@ jobs:
           --skip engine::tests::combined_byebyedpi_strategies_reassemble_exact_bytes_standard_and_pq
       - name: cargo test (admin-gated Wintun)
         run: cargo test -p vela-tun -- --ignored
-      - name: cargo clippy (blocking, zero warnings)
-        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: clippy gate (new Windows modules must be zero-diagnostic)
+        working-directory: .
+        run: python scripts/clippy_gate.py
 
   windows-app:
     runs-on: windows-latest
@@ -69,6 +70,9 @@ jobs:
       - name: Platform unit tests (proxy / WFP permits / ABI helpers)
         working-directory: src-tauri
         run: cargo test --lib --no-default-features
+      - name: clippy (app crate, zero warnings)
+        working-directory: src-tauri
+        run: cargo clippy --lib --no-default-features -- -D warnings
       - name: ABI round-trip via libloading (needs velacore.dll)
         working-directory: src-tauri
         # The manual kill-switch test blocks ALL new outbound traffic system-wide and

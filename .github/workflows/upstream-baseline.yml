@@ -1,0 +1,17 @@
+name: upstream-baseline-linux
+on:
+  push:
+    paths: [".github/workflows/upstream-baseline.yml"]
+permissions:
+  contents: read
+jobs:
+  pristine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Clone pristine upstream (no port patches)
+        run: git clone --depth 1 https://github.com/FershAni/VelaMirel upstream
+      - name: cargo test -p vela-dpi on pristine upstream
+        working-directory: upstream/rust-core
+        run: cargo test -p vela-dpi

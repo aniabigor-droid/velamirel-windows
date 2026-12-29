@@ -196,27 +196,27 @@ fn awg_conf_to_json(text: &str) -> Result<String, String> {
     if jc > 16 {
         return Err("Jc must be <= 16".into());
     }
-    let mut fields: Vec<String> = Vec::new();
-    let mut push_str = |k: &str, v: &str| {
+    fn push_str(fields: &mut Vec<String>, k: &str, v: &str) {
         fields.push(format!("\"{k}\":\"{}\"", super::escape_json_str(v)));
-    };
-    push_str("privateKey", priv_b64);
+    }
+    let mut fields: Vec<String> = Vec::new();
+    push_str(&mut fields, "privateKey", priv_b64);
     if let Some(v) = peer.get("publickey") {
-        push_str("peerPublicKey", v);
+        push_str(&mut fields, "peerPublicKey", v);
     }
     if let Some(v) = iface.get("presharedkey").or_else(|| peer.get("presharedkey")) {
-        push_str("presharedKey", v);
+        push_str(&mut fields, "presharedKey", v);
     }
     if let Some(v) = peer.get("endpoint") {
-        push_str("customEndpoint", v);
-        push_str("strictCustomEndpoint", "true");
+        push_str(&mut fields, "customEndpoint", v);
+        fields.push("\"strictCustomEndpoint\":true".to_string());
     }
     for addr in iface.get("address").map(|a| a.split(',')).into_iter().flatten() {
         let a = addr.trim();
         if a.contains(':') {
-            push_str("addressV6", a);
+            push_str(&mut fields, "addressV6", a);
         } else if !a.is_empty() {
-            push_str("addressV4", a);
+            push_str(&mut fields, "addressV4", a);
         }
     }
     for (k, json_key) in [
@@ -230,7 +230,7 @@ fn awg_conf_to_json(text: &str) -> Result<String, String> {
     }
     for i in 1..=5 {
         if let Some(v) = iface.get(&format!("i{i}")) {
-            push_str(&format!("customI{i}"), v);
+            push_str(&mut fields, &format!("customI{i}"), v);
         }
     }
     Ok(format!("{{{}}}", fields.join(",")))

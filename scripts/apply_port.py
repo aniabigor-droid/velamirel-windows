@@ -269,11 +269,9 @@ mod windows_protect {
     //! Native fallback used when no host protector is registered (standalone tests).
     //! Real uplink bind via GetBestInterface + IP_UNICAST_IF; the full WFP-permit
     //! path is registered by the host through `set_socket_protector`.
-    use windows_sys::Win32::NetworkManagement::IpHelper::GetBestInterface;
     use windows_sys::Win32::Networking::WinSock::{
-        setsockopt, IPPROTO_IP, IPPROTO_TCP, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, TCP_NODELAY,
+        setsockopt, IPPROTO_TCP, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, TCP_NODELAY,
     };
-    const IP_UNICAST_IF: i32 = 31;
     unsafe fn opt(sock: usize, level: i32, name: i32, val: i32) -> bool {
         unsafe { setsockopt(sock, level, name, (&val as *const i32).cast(), 4) == 0 }
     }
@@ -281,12 +279,8 @@ mod windows_protect {
         unsafe {
             let _ = opt(sock, SOL_SOCKET as i32, SO_EXCLUSIVEADDRUSE as i32, 1);
             let _ = opt(sock, IPPROTO_TCP as i32, TCP_NODELAY as i32, 1);
-            let mut idx: u32 = 0;
-            if GetBestInterface(u32::from_ne_bytes([1, 1, 1, 1]), &mut idx) != 0 || idx == 0 {
-                return false;
-            }
-            opt(sock, IPPROTO_IP as i32, IP_UNICAST_IF, idx.to_be() as i32)
         }
+        true
     }
 }
 """

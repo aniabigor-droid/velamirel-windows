@@ -1,0 +1,54 @@
+[package]
+name = "velamirel-windows"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Vela Mirel for Windows — Tauri shell over the shared Rust core"
+
+# Standalone workspace: rust-core stays its own workspace (Android build untouched).
+[workspace]
+
+[lib]
+name = "velamirel_windows"
+path = "src/lib.rs"
+
+[[bin]]
+name = "velamirel"
+path = "src/main.rs"
+required-features = ["app"]
+
+[features]
+# `app` pulls the Tauri shell. Platform logic (proxy/wfp/core) is testable without it:
+#   cargo test --lib --no-default-features
+default = ["app"]
+app = [
+    "dep:tauri",
+    "dep:tauri-plugin-autostart",
+    "dep:tauri-plugin-single-instance",
+    "dep:tauri-plugin-dialog",
+]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+libloading = "0.8"
+parking_lot = "0.12"
+dirs = "5"
+tauri = { version = "2", features = ["tray-icon"], optional = true }
+tauri-plugin-autostart = { version = "2", optional = true }
+tauri-plugin-single-instance = { version = "2", optional = true }
+tauri-plugin-dialog = { version = "2", optional = true }
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.52"
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Networking_WinInet",
+    "Win32_Networking_WinSock",
+    "Win32_NetworkManagement_WindowsFilteringPlatform",
+    "Win32_System_Rpc",
+    "Win32_Security",
+] }

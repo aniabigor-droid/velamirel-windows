@@ -132,8 +132,9 @@ pub extern "C" fn vela_get_status() -> *mut c_char {
             .as_ref()
             .map(|s| (s.mode.as_str(), s.dpi_port))
             .unwrap_or(("off", 0));
+        let luid = st.as_ref().and_then(|s| s.wintun.as_ref()).map(|t| t.luid).unwrap_or(0);
         out_json(format!(
-            "{{\"mode\":\"{mode}\",\"dpiPort\":{port},\"core\":{core},\"dpi\":{dpi},\"tun\":{tun}}}"
+            "{{\"mode\":\"{mode}\",\"dpiPort\":{port},\"wintunLuid\":{luid},\"core\":{core},\"dpi\":{dpi},\"tun\":{tun}}}"
         ))
     })
     .unwrap_or(std::ptr::null_mut())

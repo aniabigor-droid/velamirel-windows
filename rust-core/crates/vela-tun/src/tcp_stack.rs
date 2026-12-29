@@ -2928,6 +2928,16 @@ impl TunEngineController {
         Ok(())
     }
 
+    #[cfg(windows)]
+    pub fn wintun_luid(&self) -> u64 {
+        self.session
+            .lock()
+            .as_ref()
+            .and_then(|s| s.wintun.as_ref())
+            .map(|t| t.luid)
+            .unwrap_or(0)
+    }
+
     pub fn stop(&self) {
         self.ctx.stop_warp_tunnel();
         let prev = self.session.lock().take();

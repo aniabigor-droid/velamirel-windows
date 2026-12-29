@@ -1,0 +1,22 @@
+[package]
+name = "vela-tun"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+parking_lot = { workspace = true }
+smoltcp = { workspace = true }
+tokio = { workspace = true }
+vela-awg = { path = "../vela-awg" }
+vela-dns = { path = "../vela-dns" }
+vela-dpi = { path = "../vela-dpi" }
+vela-proto = { path = "../vela-proto" }
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading"] }
+libloading = "0.8"
+socket2 = { workspace = true }

@@ -432,7 +432,7 @@ pub fn clone_tls_client_hello_with_mods(
                     }
                 }
                 pos = cs_end;
-                if pos + 1 <= hs_end {
+                if pos < hs_end {
                     let comp_len = out[pos] as usize;
                     pos = pos.saturating_add(1 + comp_len);
                     if pos + 2 <= hs_end {

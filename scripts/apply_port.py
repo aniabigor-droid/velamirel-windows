@@ -379,4 +379,15 @@ if os.path.isdir(pd):
     for f in os.listdir(pd):
         shutil.copyfile(os.path.join(pd,f), os.path.join(ROOT,"docs",f))
     print("docs placed")
+# ---------- 8. clippy-fixes (upstream vela-proto, behaviour-preserving) ----------
+p = os.path.join(CR,"vela-proto","src","tls.rs"); t = rd(p)
+if "                if pos + 1 <= hs_end {" in t:
+    t = t.replace("                if pos + 1 <= hs_end {", "                if pos < hs_end {", 1)
+    wr(p, t); print("patch: proto clippy int_plus_one")
+p = os.path.join(CR,"vela-proto","src","lib.rs"); t = rd(p)
+old = "        const PATTERN: [u8; 4] = [b'w', b'e', b'b', b'0'];"
+if old in t:
+    t = t.replace(old, '        const PATTERN: [u8; 4] = *b"web0";', 1)
+    wr(p, t); print("patch: proto clippy byte_char_slices")
+
 print("APPLY_PORT_DONE")

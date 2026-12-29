@@ -49,7 +49,7 @@ pub fn build_low_entropy_stun_decoy(tx_seed: u64, total_len: usize) -> Vec<u8> {
         let val_len = attr_payload_len - 4;
         pkt.extend_from_slice(&0x8022u16.to_be_bytes());
         pkt.extend_from_slice(&(val_len as u16).to_be_bytes());
-        const PATTERN: [u8; 4] = [b'w', b'e', b'b', b'0'];
+        const PATTERN: [u8; 4] = *b"web0";
         for i in 0..val_len {
             pkt.push(PATTERN[i & 3]);
         }
@@ -259,5 +259,55 @@ mod tests {
         let hfs_host = build_hostfakesplit_plan_opts(&ch, "max.ru", HostFakeAnchor::Host).unwrap();
         assert_eq!(hfs_host.real_sni_left.len(), 1);
         assert_eq!(hfs_host.fake_sni_exact_len.len(), locate_tls_client_hello_sni(&ch).unwrap().len());
+    }
+
+    /// Guards the `SOFTWARE` (0x8022) attribute payload builder after the
+    /// `*b"web0"` byte-string refactor: exact repeating pattern + length clamping.
+    #[test]
+    fn stun_software_attribute_repeats_web0_pattern_and_clamps_length() {
+        let pkt = build_low_entropy_stun_decoy(0x0123_4567_89AB_CDEF, 217);
+        // total_len 217 -> attr_payload_len = (217 - 20) & !3 = 196 -> packet 216 B
+        assert_eq!(pkt.len(), 216);
+        assert_eq!(
+            u16::from_be_bytes([pkt[2], pkt[3]]) as usize,
+            pkt.len() - 20,
+            "STUN message length must cover the attribute area only"
+        );
+        assert_eq!(&pkt[20..22], &0x8022u16.to_be_bytes());
+        let val_len = u16::from_be_bytes([pkt[22], pkt[23]]) as usize;
+        assert_eq!(val_len, pkt.len() - 24);
+        for (i, &b) in pkt[24..].iter().enumerate() {
+            assert_eq!(b, b"web0"[i & 3], "SOFTWARE payload byte {i} broke the web0 cycle");
+        }
+        // Length clamping contract (60..=552) survives the refactor.
+        assert_eq!(build_low_entropy_stun_decoy(7, 10).len(), 60);
+        assert_eq!(build_low_entropy_stun_decoy(7, 1000).len(), 552);
+    }
+
+    /// Guards the compression-method / extension walk after the `pos < hs_end`
+    /// boundary refactor: structure, lengths and determinism must be unchanged.
+    #[test]
+    fn clone_with_mods_walks_compression_and_extension_boundaries() {
+        let ch = build_fake_tls_client_hello("rr2.googlevideo.com", 320, 42);
+        let mods = FakeTlsModOptions {
+            orig: true,
+            rand: true,
+            dupsid: false,
+            grease: true,
+            padencap: false,
+            rndsni: false,
+            randext: false,
+        };
+        let a = clone_tls_client_hello_with_mods(&ch, "www.google.com", 99, mods).unwrap();
+        assert_eq!(a.len(), ch.len(), "clone must preserve exact ClientHello length");
+        assert_eq!(&a[3..5], &ch[3..5], "TLS record length must stay intact");
+        assert_eq!(&a[6..9], &ch[6..9], "handshake length must stay intact");
+        assert!(
+            locate_tls_client_hello_sni(&a).is_some(),
+            "compression/extension walk must keep the SNI extension parseable"
+        );
+        assert!(extract_sni_hostname(&a).unwrap().ends_with("google.com"));
+        let b = clone_tls_client_hello_with_mods(&ch, "www.google.com", 99, mods).unwrap();
+        assert_eq!(a, b, "same seed must produce a deterministic clone");
     }
 }

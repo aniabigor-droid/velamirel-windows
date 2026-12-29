@@ -43,7 +43,7 @@ t = sub_once(t,
     {
         use std::os::windows::io::AsRawSocket;
         let sock = tokio_socket.as_raw_socket() as usize;
-        if !windows::protect_socket_if_needed(sock) {
+        if !addr.ip().is_loopback() && !protect_fd_if_needed(sock as i32) {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
                 "Windows uplink protect rejected outbound DPI socket",

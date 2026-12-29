@@ -26,7 +26,7 @@ use windows_sys::Win32::Networking::WinSock::{
     bind, getsockname, getsockopt, send, setsockopt, WSAGetLastError, WSAStartup, AF_INET,
     AF_INET6, INVALID_SOCKET, IPPROTO_IP, IPPROTO_IPV6, IPPROTO_TCP, IPPROTO_UDP, MSG_OOB,
     SOCKADDR, SOCKADDR_IN, SOCKADDR_IN6, SOCKADDR_STORAGE, SOCK_STREAM, SOL_SOCKET,
-    SO_EXCLUSIVEADDRUSE, SO_RCVBUF, SO_SNDBUF, SO_TYPE, TCP_NODELAY, WSADATA,
+    IPV6_V6ONLY, SO_EXCLUSIVEADDRUSE, SO_RCVBUF, SO_SNDBUF, SO_TYPE, TCP_NODELAY, WSADATA,
 };
 use windows_sys::Win32::System::Rpc::RPC_C_AUTHN_WINNT;
 
@@ -242,12 +242,12 @@ pub fn protect_socket_detailed(sock: usize) -> Result<(), String> {
             let _ = setsockopt_i32(sock, IPPROTO_TCP as i32, TCP_NODELAY as i32, 1);
         }
 
-        let mut sa: SOCKADDR_STORAGE = std::mem::zeroed();
-        let mut sa_len = std::mem::size_of::<SOCKADDR_STORAGE>() as i32;
-        if getsockname(sock, (&mut sa as *mut SOCKADDR_STORAGE).cast(), &mut sa_len) != 0 {
-            return Err(format!("getsockname wsa={}", WSAGetLastError()));
-        }
-        let v6 = sa.ss_family == AF_INET6;
+        // Windows getsockname() on an unbound socket fails with WSAEINVAL (10022),
+        // unlike Linux. Probe the address family via IPV6_V6ONLY (succeeds only on
+        // IPv6 sockets), bind a wildcard address first, THEN read the local port.
+        let mut v6only: i32 = 0;
+        let mut vl: i32 = 4;
+        let v6 = getsockopt(sock, IPPROTO_IPV6 as i32, IPV6_V6ONLY, (&mut v6only as *mut i32).cast(), &mut vl) == 0;
 
         // Set the egress interface BEFORE bind (some Windows builds reject
         // IP_UNICAST_IF on an already-bound socket).
@@ -263,23 +263,22 @@ pub fn protect_socket_detailed(sock: usize) -> Result<(), String> {
             return Err(format!("setsockopt(UNICAST_IF idx={idx}) wsa={}", WSAGetLastError()));
         }
 
-        let port = if v6 { sa_v6(&sa).sin6_port } else { sa_v4(&sa).sin_port };
-        if port == 0 {
-            let rc = if v6 {
-                let mut a: SOCKADDR_IN6 = std::mem::zeroed();
-                a.sin6_family = AF_INET6;
-                bind(sock, (&a as *const SOCKADDR_IN6).cast(), std::mem::size_of::<SOCKADDR_IN6>() as i32)
-            } else {
-                let mut a: SOCKADDR_IN = std::mem::zeroed();
-                a.sin_family = AF_INET;
-                bind(sock, (&a as *const SOCKADDR_IN).cast(), std::mem::size_of::<SOCKADDR_IN>() as i32)
-            };
-            if rc != 0 {
-                return Err(format!("bind(:0) wsa={}", WSAGetLastError()));
-            }
-            if getsockname(sock, (&mut sa as *mut SOCKADDR_STORAGE).cast(), &mut sa_len) != 0 {
-                return Err(format!("getsockname(after bind) wsa={}", WSAGetLastError()));
-            }
+        let rc = if v6 {
+            let mut a: SOCKADDR_IN6 = std::mem::zeroed();
+            a.sin6_family = AF_INET6;
+            bind(sock, (&a as *const SOCKADDR_IN6).cast(), std::mem::size_of::<SOCKADDR_IN6>() as i32)
+        } else {
+            let mut a: SOCKADDR_IN = std::mem::zeroed();
+            a.sin_family = AF_INET;
+            bind(sock, (&a as *const SOCKADDR_IN).cast(), std::mem::size_of::<SOCKADDR_IN>() as i32)
+        };
+        if rc != 0 {
+            return Err(format!("bind(:0) wsa={}", WSAGetLastError()));
+        }
+        let mut sa: SOCKADDR_STORAGE = std::mem::zeroed();
+        let mut sa_len = std::mem::size_of::<SOCKADDR_STORAGE>() as i32;
+        if getsockname(sock, (&mut sa as *mut SOCKADDR_STORAGE).cast(), &mut sa_len) != 0 {
+            return Err(format!("getsockname(after bind) wsa={}", WSAGetLastError()));
         }
         let port = u16::from_be(if v6 { sa_v6(&sa).sin6_port } else { sa_v4(&sa).sin_port });
 

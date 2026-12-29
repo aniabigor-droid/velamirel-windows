@@ -1,0 +1,29 @@
+name: bootstrap-port
+on:
+  push:
+    paths: ["scripts/apply_port.py", ".github/workflows/bootstrap.yml", "port/**"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clone upstream and copy rust-core baseline
+        run: |
+          if [ ! -d rust-core ]; then
+            git clone --depth 1 https://github.com/FershAni/VelaMirel /tmp/up
+            cp -r /tmp/up/rust-core ./rust-core
+            cp /tmp/up/LICENSE ./LICENSE
+            cp /tmp/up/AGENTS.md ./UPSTREAM_AGENTS.md
+          fi
+      - name: Apply Windows port layer
+        run: python3 scripts/apply_port.py
+      - name: Commit assembled port
+        run: |
+          git config user.name "vela-port-bot"
+          git config user.email "actions@github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "port: baseline rust-core + Windows layer (assembled by CI)"
+          git push

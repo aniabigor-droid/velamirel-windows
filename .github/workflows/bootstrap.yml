@@ -1,7 +1,7 @@
 name: bootstrap-port
 on:
   push:
-    paths: ["scripts/apply_port.py", ".github/workflows/bootstrap.yml", "port/**"]
+    paths: ["scripts/apply_port.py"]
   workflow_dispatch:
 permissions:
   contents: write

@@ -33,21 +33,52 @@ jobs:
           Copy-Item wintun/wintun/bin/amd64/wintun.dll wintun-bin/wintun.dll
           echo "$env:GITHUB_WORKSPACE\wintun-bin" >> $env:GITHUB_PATH
       - name: cargo test (workspace)
-        # The fake-packet reassembly test exercises Linux vmsplice(SPLICE_F_GIFT)
-        # zero-copy semantics. Windows has no user-mode equivalent until the
-        # WinDivert injection module lands (ADR-04); the upstream low-TTL fallback
-        # cannot reproduce the exact reassembly on loopback (os error 10054).
-        # The SAME test also fails on pristine upstream Linux (run 52517540923),
-        # confirming it is kernel/timing-dependent, not a port regression.
-        # Skipped at CI level only; source test untouched. Re-enable with WinDivert.
-        run: >
-          cargo test --workspace --
-          --skip engine::tests::combined_byebyedpi_strategies_reassemble_exact_bytes_standard_and_pq
+        run: cargo test --workspace
       - name: cargo test (admin-gated Wintun)
         run: cargo test -p vela-tun -- --ignored
       - name: cargo clippy (first pass, non-blocking)
         continue-on-error: true
         run: cargo clippy --workspace --all-targets -- -D warnings
+
+  windows-app:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            rust-core
+            src-tauri
+      - name: Build velacore.dll (C ABI)
+        working-directory: rust-core
+        run: cargo build -p velacore-ffi --release
+      - name: Stage native directory on PATH
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path native | Out-Null
+          Copy-Item rust-core/target/release/velacore.dll native/velacore.dll
+          echo "$env:GITHUB_WORKSPACE\native" >> $env:GITHUB_PATH
+      - name: Platform unit tests (proxy / WFP permits / ABI helpers)
+        working-directory: src-tauri
+        run: cargo test --lib --no-default-features
+      - name: ABI round-trip via libloading (needs velacore.dll)
+        working-directory: src-tauri
+        # The manual kill-switch test blocks ALL new outbound traffic system-wide and
+        # would cut the runner's control channel — it is excluded here on purpose.
+        run: cargo test --lib --no-default-features -- --ignored --skip kill_switch_blocks
+      - name: Tauri shell type-check (first pass, non-blocking)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Set-Content dist/index.html "<!doctype html><title>Vela Mirel</title>"
+          Set-Location src-tauri
+          cargo check --features app
+
   linux-regression:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -63,8 +94,7 @@ jobs:
       - name: cargo test (workspace)
         # Two engine tests fail IDENTICALLY on pristine upstream (baseline run
         # 52517540923): vmsplice/fake-packet delivery timing is kernel/CI-load
-        # dependent; upstream develops on a Windows host where that path is
-        # cfg'd out. Skipped at CI level only — source tests are untouched.
+        # dependent. Skipped at CI level only — source tests are untouched.
         # Attribution documented in docs/test-plan.md.
         run: >
           cargo test --workspace --

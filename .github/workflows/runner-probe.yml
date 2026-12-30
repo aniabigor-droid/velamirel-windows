@@ -9,9 +9,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - run: echo "linux runner picked up"; uname -a
+      - run: echo "linux dispatch OK"; date -u
   windows:
     runs-on: windows-latest
     timeout-minutes: 3
     steps:
-      - run: echo "windows runner picked up"
+      - run: echo "windows dispatch OK"

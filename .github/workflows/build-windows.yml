@@ -1,6 +1,19 @@
 name: build-windows
 on:
   push:
+    branches: [main]
+    # Only real code changes trigger the heavy build. Docs/probe commits no longer
+    # fan out into cancelled runs (that burst pattern is what throttles dispatch).
+    paths:
+      - "rust-core/**"
+      - "src-tauri/**"
+      - "src/**"
+      - "scripts/**"
+      - "installer/**"
+      - "package.json"
+      - "index.html"
+      - ".github/workflows/build-windows.yml"
+  pull_request:
   workflow_dispatch:
 permissions:
   contents: read

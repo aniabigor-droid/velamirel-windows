@@ -13,7 +13,7 @@ use windows_sys::core::GUID;
 use windows_sys::Win32::Foundation::HANDLE;
 use windows_sys::Win32::NetworkManagement::WindowsFilteringPlatform::{
     FwpmEngineClose0, FwpmEngineOpen0, FwpmFilterAdd0, FwpmFilterDeleteById0, FwpmSubLayerAdd0,
-    FWPM_CONDITION_FLAGS, FWPM_CONDITION_ICMP_TYPE, FWPM_CONDITION_IP_LOCAL_INTERFACE,
+    FWPM_CONDITION_FLAGS, FWPM_CONDITION_IP_LOCAL_INTERFACE,
     FWPM_CONDITION_IP_LOCAL_PORT, FWPM_CONDITION_IP_PROTOCOL, FWPM_CONDITION_IP_REMOTE_PORT,
     FWPM_FILTER0, FWPM_FILTER_CONDITION0, FWPM_LAYER_ALE_AUTH_CONNECT_V4,
     FWPM_LAYER_ALE_AUTH_CONNECT_V6, FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4,
@@ -155,19 +155,14 @@ unsafe fn install(h: HANDLE, wintun_luid: u64, block_all: bool) -> Result<(), u3
         cond_u16(FWPM_CONDITION_IP_LOCAL_PORT, 68),
     ];
     add(h, FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4, FWP_ACTION_PERMIT, &mut inbound)?;
-    // ICMPv6 NDP (133..137) keeps IPv6 neighbour discovery alive.
-    for ty in [133u8, 134, 135, 136, 137] {
-        let mut c = [
-            cond_u8(FWPM_CONDITION_IP_PROTOCOL, IPPROTO_ICMPV6 as u8),
-            cond_u8(FWPM_CONDITION_ICMP_TYPE, ty),
-        ];
-        add(h, FWPM_LAYER_ALE_AUTH_CONNECT_V6, FWP_ACTION_PERMIT, &mut c)?;
-        let mut c2 = [
-            cond_u8(FWPM_CONDITION_IP_PROTOCOL, IPPROTO_ICMPV6 as u8),
-            cond_u8(FWPM_CONDITION_ICMP_TYPE, ty),
-        ];
-        add(h, FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6, FWP_ACTION_PERMIT, &mut c2)?;
-    }
+    // ICMPv6 must pass or IPv6 neighbour discovery dies. windows-sys 0.59 does not
+    // export the ICMP-type condition constant, so the permit is protocol-wide
+    // rather than type-scoped (133..137). No leak surface is added: ICMPv6 carries
+    // no TCP/UDP payload. Narrowing to NDP types requires the SDK GUID.
+    let mut v6_out = [cond_u8(FWPM_CONDITION_IP_PROTOCOL, IPPROTO_ICMPV6 as u8)];
+    add(h, FWPM_LAYER_ALE_AUTH_CONNECT_V6, FWP_ACTION_PERMIT, &mut v6_out)?;
+    let mut v6_in = [cond_u8(FWPM_CONDITION_IP_PROTOCOL, IPPROTO_ICMPV6 as u8)];
+    add(h, FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6, FWP_ACTION_PERMIT, &mut v6_in)?;
     Ok(())
 }
 

@@ -60,7 +60,7 @@ impl WintunTun {
             macro_rules! sym {
                 ($n:literal) => {
                     *lib.get::<_>(concat!($n, "\0").as_bytes())
-                        .map_err(|e| io::Error::other(e))?
+                        .map_err(io::Error::other)?
                 };
             }
             let api = WintunApi {
@@ -118,25 +118,24 @@ impl WintunTun {
     }
 
     fn configure_network(&self, name: &str) -> io::Result<()> {
-        let dns4 = vela_dns::VIRTUAL_TUN_DNS_V4;
-        let dns6 = vela_dns::VIRTUAL_TUN_DNS_V6;
         let iface = format!("name={name}");
-        let cmds: Vec<Vec<String>> = vec![
-            vec!["interface","ipv4","set","address",&iface,"source=static","address=192.0.2.1","mask=255.255.255.0","store=active"],
-            vec!["interface","ipv6","set","address",&iface,&format!("address=2001:db8:1111::1/64"),"store=active"],
-            vec!["interface","ipv4","set","dnsservers",&iface,"static",&dns4.to_string(),"primary","validate=no","store=active"],
-            vec!["interface","ipv6","set","dnsservers",&iface,"static",&dns6.to_string(),"primary","validate=no","store=active"],
-            vec!["interface","ipv4","add","route","0.0.0.0/1",&iface,"nexthop=0.0.0.0","metric=1","store=active"],
-            vec!["interface","ipv4","add","route","128.0.0.0/1",&iface,"nexthop=0.0.0.0","metric=1","store=active"],
-            vec!["interface","ipv6","add","route","::/1",&iface,"metric=1","store=active"],
-            vec!["interface","ipv6","add","route","8000::/1",&iface,"metric=1","store=active"],
-        ].into_iter().map(|v| v.into_iter().map(String::from).collect()).collect();
+        let dns4 = vela_dns::VIRTUAL_TUN_DNS_V4.to_string();
+        let dns6 = vela_dns::VIRTUAL_TUN_DNS_V6.to_string();
+        let cmds: [&[&str]; 8] = [
+            &["interface","ipv4","set","address",&iface,"source=static","address=192.0.2.1","mask=255.255.255.0","store=active"],
+            &["interface","ipv6","set","address",&iface,"address=2001:db8:1111::1/64","store=active"],
+            &["interface","ipv4","set","dnsservers",&iface,"static",&dns4,"primary","validate=no","store=active"],
+            &["interface","ipv6","set","dnsservers",&iface,"static",&dns6,"primary","validate=no","store=active"],
+            &["interface","ipv4","add","route","0.0.0.0/1",&iface,"nexthop=0.0.0.0","metric=1","store=active"],
+            &["interface","ipv4","add","route","128.0.0.0/1",&iface,"nexthop=0.0.0.0","metric=1","store=active"],
+            &["interface","ipv6","add","route","::/1",&iface,"metric=1","store=active"],
+            &["interface","ipv6","add","route","8000::/1",&iface,"metric=1","store=active"],
+        ];
         for args in cmds {
-            let out = std::process::Command::new("netsh").args(&args).output()?;
+            let out = std::process::Command::new("netsh").args(args).output()?;
             if !out.status.success() {
                 return Err(io::Error::other(format!(
-                    "netsh {:?}: {}",
-                    args,
+                    "netsh {args:?}: {}",
                     String::from_utf8_lossy(&out.stderr)
                 )));
             }
